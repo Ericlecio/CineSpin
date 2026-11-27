@@ -1,0 +1,9 @@
+name = "cinespin-push"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+ALLOWED_ORIGINS = "https://ericlecio.github.io,http://localhost:5173"
+VAPID_SUBJECT = "https://ericlecio.github.io/CineSpin/"

@@ -1,0 +1,140 @@
+rules_version = '2';
+
+// Regras do CineSpin.
+// Só quem estiver na lista `emails` do documento config/access pode ler/escrever.
+// Esse documento é criado automaticamente no primeiro login (a partir do
+// VITE_ALLOWED_EMAILS do .env) e, depois destas regras publicadas, só pode
+// ser alterado pelo Console do Firebase.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isMember() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/config/access)
+        && request.auth.token.email.lower() in
+             get(/databases/$(database)/documents/config/access).data.emails;
+    }
+
+    function isSelf(uid) {
+      return request.auth.uid == uid;
+    }
+
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // "AAAA-MM" do mês atual (UTC) para validar o ingresso mensal
+    function currentMonth() {
+      let m = request.time.month();
+      return string(request.time.year()) + '-' + (m < 10 ? '0' + string(m) : string(m));
+    }
+
+    function monthsSince(last) {
+      return (request.time.year() - int(last[0:4])) * 12
+        + (request.time.month() - int(last[5:7]));
+    }
+
+    // ---------------------------------------------------------------- config
+    match /config/access {
+      allow read: if isMember();
+      allow write: if false; // só pelo Console
+    }
+
+    match /config/settings {
+      allow read, write: if isMember();
+    }
+
+    // ----------------------------------------------------------------- users
+    match /users/{uid} {
+      allow read: if isMember();
+      allow create, update: if isMember() && isSelf(uid);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------- golden tickets
+    match /golden_tickets/{uid} {
+      allow read: if isMember();
+
+      allow create: if isMember() && isSelf(uid)
+        && request.resource.data.keys().hasOnly(['ticketBalance', 'lastClaimedMonth'])
+        && request.resource.data.ticketBalance == 1;
+
+      allow update: if isMember() && isSelf(uid)
+        && changed().hasOnly(['ticketBalance', 'lastClaimedMonth'])
+        && (
+          // gastar 1 ingresso
+          (request.resource.data.ticketBalance == resource.data.ticketBalance - 1
+            && resource.data.ticketBalance >= 1
+            && request.resource.data.lastClaimedMonth == resource.data.lastClaimedMonth)
+          ||
+          // receber os ingressos dos meses que passaram
+          (request.resource.data.lastClaimedMonth == currentMonth()
+            && request.resource.data.ticketBalance
+                 == resource.data.ticketBalance + monthsSince(resource.data.lastClaimedMonth)
+            && monthsSince(resource.data.lastClaimedMonth) > 0)
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------- movies
+    match /movies/{id} {
+      allow read: if isMember();
+
+      // Só adiciona na PRÓPRIA lista. (Exceção: "Desfazer" de um item do
+      // histórico apagado, que é compartilhado.)
+      allow create: if isMember()
+        && (request.resource.data.addedByUid == request.auth.uid
+            || request.resource.data.status == 'watched')
+        && request.resource.data.status in ['pool', 'watched']
+        && request.resource.data.title is string
+        && request.resource.data.tmdbId is int;
+
+      // Ambos podem atualizar (notas, comentários, status), mas ninguém
+      // pode trocar quem indicou o filme.
+      allow update: if isMember()
+        && request.resource.data.addedByUid == resource.data.addedByUid
+        && request.resource.data.status in ['pool', 'watched'];
+
+      // Remover da lista: só o dono. O histórico (já assistidos) é dos dois.
+      allow delete: if isMember()
+        && (resource.data.addedByUid == request.auth.uid || resource.data.status == 'watched');
+    }
+
+    // ----------------------------------------------- estado compartilhado
+    match /state/{doc} {
+      allow read, write: if isMember() && doc in ['roulette', 'invite'];
+    }
+
+    match /matches/{id} {
+      allow read, delete: if isMember();
+      allow create, update: if isMember();
+    }
+
+    // Inscrições de push de cada aparelho. O par também pode remover
+    // inscrições expiradas (o worker avisa quais morreram).
+    match /push_subs/{uid} {
+      allow read: if isMember();
+      allow create: if isMember() && isSelf(uid);
+      allow update: if isMember();
+      allow delete: if isMember() && isSelf(uid);
+    }
+
+    // Sugestão de sequência para o DONO do filme (o par só pode criar;
+    // só o dono lê e apaga).
+    match /sequels/{id} {
+      allow create: if isMember() && request.resource.data.ownerUid is string;
+      allow read, delete: if isMember() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Qualquer outra coisa: bloqueado
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

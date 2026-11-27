@@ -22,3 +22,19 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Segredos / configuração local
+.env
+.env.*
+!.env.example
+
+# Segredos do worker
+worker/secrets.json
+worker/.wrangler/
+
+# Banco de testes local (emulador)
+.emulator-data/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
