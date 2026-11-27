@@ -1,0 +1,22 @@
+{
+  "name": "CineSpin — a roleta de filmes do casal",
+  "short_name": "CineSpin",
+  "description": "Roleta de filmes e séries para decidir o que assistir juntos.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1e1b4b",
+  "theme_color": "#050507",
+  "categories": ["entertainment", "lifestyle"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Girar a roleta", "url": "./?tab=roleta", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Adicionar filme", "url": "./?tab=lista", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}
